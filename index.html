@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Cuarto oscuro: ajuste fiel de carrete analógico</title>
+<meta name="claude:search" content="Editor web para ajustar fotos de carrete analógico ya escaneadas. Eliges película e ISO disparado, aplica una mejora calibrada y afinas a mano tono, color, nitidez y retoque de polvo, con comparador antes y después. Parecido a un cuarto oscuro digital, sin filtros ni IA.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Cuarto oscuro","short_name":"Cuarto","display":"standalone","start_url":".","background_color":"%23262625","theme_color":"%23262625"}'>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#d4d3d0;--panel:#ecebe8;--ink:#1d1d1c;--mute:#66655f;--line:#bdbcb7;--acc:#9a5b00;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#262625;--panel:#31312f;--ink:#e8e6e1;--mute:#a09e97;--line:#45443f;--acc:#e3a63a;--on:#1d1d1c}}
+:root[data-theme=dark]{--bg:#262625;--panel:#31312f;--ink:#e8e6e1;--mute:#a09e97;--line:#45443f;--acc:#e3a63a;--on:#1d1d1c}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 "Instrument Sans",system-ui,sans-serif}
+[hidden]{display:none!important}
+.app{display:grid;grid-template-columns:1fr 330px;height:100%}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.bar{display:flex;gap:6px;padding:8px;align-items:center;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on,button.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;overflow:hidden;touch-action:none}
+#empty{text-align:center;color:var(--mute);padding:24px}
+.wrap{position:relative;line-height:0;--x:50%;box-shadow:0 2px 24px #0005}
+.wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.cut{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px #0007;cursor:ew-resize;touch-action:none}
+.cut::before{content:"";position:absolute;inset:0 -16px}
+#msg{padding:4px 10px 8px;color:var(--mute);min-height:1.4em}
+.panel{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;background:none;padding:10px 13px;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{border-color:var(--acc);font-weight:600}
+.pane{padding:12px;overflow-y:auto;flex:1;min-height:0}
+.row{display:grid;grid-template-columns:96px 1fr 42px;gap:8px;align-items:center;margin:7px 0}
+.row output{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.sm{color:var(--mute);font-size:12.5px;margin:8px 0}
+#ficha{line-height:1.7;margin-bottom:10px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(420px,92vw)}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 8px;font-size:17px}
+dialog label{display:block;margin:10px 0 4px}
+dialog input:not([type=range]),dialog select{width:100%;box-sizing:border-box;padding:7px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#xi{max-width:100%;max-height:30vh;display:block;margin:8px auto}
+#dl{color:var(--acc);padding:6px}
+@media(max-width:820px){.app{grid-template-columns:1fr;grid-template-rows:1fr auto}.panel{max-height:44vh;border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<div class="app"><div class="main">
+ <div class="bar">
+  <button id="open" class="pri">Abrir</button>
+  <button id="ub" aria-label="Deshacer" title="Deshacer" disabled>↶</button>
+  <button id="rb" aria-label="Rehacer" title="Rehacer" disabled>↷</button>
+  <span class="seg" role="group" aria-label="Comparar"><button data-v="split" class="on">Dividir</button><button data-v="orig">Original</button><button data-v="cal">Carrete</button><button data-v="edit">Mi edición</button></span>
+  <button id="xp" class="pri">Exportar</button>
+ </div>
+ <div class="stage" id="stage">
+  <div id="empty"><p>Abre el escaneo de un negativo, una diapositiva o una copia (JPG, PNG o WEBP), o arrástralo aquí.</p></div>
+  <div class="wrap" id="wrap" hidden><canvas id="cv"></canvas><canvas id="oc"></canvas><div class="cut" id="cut" role="slider" aria-label="Divisor antes y después"></div></div>
+ </div>
+ <div id="msg" role="status"></div>
+</div>
+<aside class="panel">
+ <div class="tabs" role="tablist" id="tb"></div>
+ <div class="pane">
+  <section id="pCarrete"><div id="ficha"></div>
+   <div class="bar" style="padding:0"><button id="chg" class="pri">Elegir carrete e ISO</button></div>
+   <div class="bar" style="padding:8px 0"><button id="r1">Volver al original</button><button id="r2">Volver al carrete</button></div>
+   <p class="sm">Los perfiles son valores orientativos de cada emulsión. Tu escáner y tu revelado también cuentan: por eso la mejora solo corrige a medias y el resto queda en tus manos. Doble toque en un control: vuelve a su valor de carrete.</p></section>
+  <section id="pTono" hidden></section><section id="pColor" hidden></section><section id="pDetalle" hidden></section>
+  <section id="pRetoque" hidden><p class="sm">Toca o arrastra sobre una mota o rayón. Se copia la textura de una zona vecina de la misma foto; no se genera nada nuevo.</p>
+   <div class="row"><label for="br">Pincel</label><input id="br" type="range" min="3" max="40" value="10"><output>1.0%</output></div></section>
+ </div>
+</aside></div>
+<input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog id="dlg"><form method="dialog" onsubmit="return false">
+ <h2>¿Con qué carrete disparaste?</h2>
+ <label for="film">Carrete</label><input id="film" list="films" autocomplete="off" placeholder="Kodak Portra 400"><datalist id="films"></datalist>
+ <div id="cust" hidden><p class="sm">Este carrete no está en la biblioteca. Indica su tipo y su ISO nominal, o busca la ficha online.</p>
+  <select id="ft" aria-label="Tipo de película"><option value="n">Negativo color<option value="b">Blanco y negro<option value="s">Diapositiva</select>
+  <input id="fn" type="number" min="6" max="6400" placeholder="ISO nominal" aria-label="ISO nominal" style="margin-top:6px">
+  <button type="button" id="lk" style="margin-top:6px">Buscar ficha online</button></div>
+ <label for="shot">ISO al que disparaste</label><input id="shot" type="number" min="6" max="12800" list="isos" placeholder="400"><datalist id="isos"><option value="50"><option value="100"><option value="200"><option value="400"><option value="800"><option value="1600"><option value="3200"></datalist>
+ <p id="hint" class="sm" role="status"></p>
+ <div class="bar" style="padding:0"><button type="button" id="ap" class="pri">Aplicar mejora del carrete</button><button type="button" id="sk">Solo ajuste manual</button></div>
+</form></dialog>
+<dialog id="xd"><h2>Exportar</h2>
+ <label for="fmt">Formato</label><select id="fmt"><option value="png">PNG sin pérdida<option value="jpg">JPG</select>
+ <label for="q">Calidad JPG</label><input id="q" type="range" min="60" max="100" value="95">
+ <p id="xm" class="sm" role="status">Se exporta a la resolución original del escaneo.</p>
+ <img id="xi" alt="Imagen exportada" hidden>
+ <div class="bar" style="padding:0"><button id="go" class="pri">Procesar</button><a id="dl" hidden>Descargar</a><button id="xc">Cerrar</button></div></dialog>
+<script>
+const $=s=>document.querySelector(s),cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const D={ev:0,bk:0,wh:1,con:0,sh:0,md:0,hi:0,tmp:0,tnt:0,r:0,g:0,b:0,sat:0,vib:0,cla:0,shp:0,gr:.3};
+// [nombre, ISO nominal, tipo n/b/s, contraste, latitud EV, saturación, tendencia temp (+cálido), tendencia matiz (+magenta), grano 0 fino..1 grueso]
+const DB=[['Kodak Portra 160',160,'n',-.1,5,-.1,.1,0,.1],['Kodak Portra 400',400,'n',-.05,5,-.1,.1,.05,.2],['Kodak Portra 800',800,'n',0,4.5,0,.1,.05,.35],['Kodak Gold 200',200,'n',.1,4,.15,.4,0,.3],['Kodak ColorPlus 200',200,'n',.1,4,.1,.35,0,.35],['Kodak UltraMax 400',400,'n',.15,4,.2,.3,0,.4],['Kodak Ektar 100',100,'n',.25,3.5,.35,.1,0,.1],['Fujifilm Superia X-Tra 400',400,'n',.15,4,.15,-.15,-.3,.4],['Fujifilm C200',200,'n',.1,4,.1,-.1,-.2,.3],['CineStill 800T',800,'n',.05,4,.05,-.5,0,.5],['CineStill 50D',50,'n',.05,4,0,0,0,.1],['Kodak Tri-X 400',400,'b',.3,5,0,0,0,.6],['Kodak T-Max 100',100,'b',.15,4,0,0,0,.05],['Kodak T-Max 400',400,'b',.15,4,0,0,0,.2],['Ilford HP5 Plus 400',400,'b',.1,5,0,0,0,.5],['Ilford FP4 Plus 125',125,'b',.15,4.5,0,0,0,.2],['Ilford Delta 400',400,'b',.15,4,0,0,0,.25],['Ilford Pan F Plus 50',50,'b',.25,3.5,0,0,0,.05],['Fomapan 100',100,'b',.2,4,0,0,0,.3],['Fomapan 400',400,'b',.2,4,0,0,0,.5],['Fujifilm Velvia 50',50,'s',.4,1.5,.4,.1,.1,.05],['Fujifilm Provia 100F',100,'s',.25,1.5,.15,-.05,0,.05],['Kodak Ektachrome E100',100,'s',.25,1.5,.15,-.15,0,.1]];
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+/* ---------- Núcleo de píxeles (funciones puras; también corren en un Web Worker) ---------- */
+function box(a,w,h,r){const t=new Float32Array(a.length),o=new Float32Array(a.length),n=2*r+1;
+ for(let y=0;y<h;y++){let s=0,y0=y*w;for(let x=-r;x<=r;x++)s+=a[y0+Math.min(w-1,Math.max(0,x))];
+  for(let x=0;x<w;x++){t[y0+x]=s/n;s+=a[y0+Math.min(w-1,x+r+1)]-a[y0+Math.max(0,x-r)]}}
+ for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[Math.min(h-1,Math.max(0,y))*w+x];
+  for(let y=0;y<h;y++){o[y*w+x]=s/n;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}
+ return o}
+function heal(d,w,h,s){const cx=s.x*w,cy=s.y*h,r=Math.max(3,s.r*w),X=v=>Math.min(w-1,Math.max(0,v|0)),Y=v=>Math.min(h-1,Math.max(0,v|0));
+ let best=null,bs=1e18;
+ for(let a=0;a<12;a++)for(const m of[2.6,3.8]){const t=a*Math.PI/6+.26,ox=Math.cos(t)*r*m,oy=Math.sin(t)*r*m;
+  if(cx+ox-r*1.3<0||cx+ox+r*1.3>=w||cy+oy-r*1.3<0||cy+oy+r*1.3>=h)continue;
+  let e=0;for(let u=0;u<16;u++){const q=u*Math.PI/8,dx=Math.cos(q)*r*1.25,dy=Math.sin(q)*r*1.25,i=(Y(cy+dy)*w+X(cx+dx))*4,j=(Y(cy+oy+dy)*w+X(cx+ox+dx))*4;e+=Math.abs(d[i]-d[j])+Math.abs(d[i+1]-d[j+1])+Math.abs(d[i+2]-d[j+2])}
+  if(e<bs){bs=e;best=[ox,oy]}}
+ if(!best)return;const R=r*1.2;
+ for(let y=Y(cy-R);y<=Y(cy+R);y++)for(let x=X(cx-R);x<=X(cx+R);x++){const q=Math.hypot(x-cx,y-cy);if(q>R)continue;
+  const a=q<r*.8?1:(R-q)/(R-r*.8),i=(y*w+x)*4,j=(Y(y+best[1])*w+X(x+best[0]))*4;for(let c=0;c<3;c++)d[i+c]=d[i+c]*(1-a)+d[j+c]*a}}
+function luts(p){const m=[1+.3*p.tmp+.4*p.r,1-.25*p.tnt+.4*p.g,1-.3*p.tmp+.4*p.b],E=2**p.ev,o=[];
+ for(let c=0;c<3;c++){const t=new Uint8Array(256);
+  for(let i=0;i<256;i++){let v=i/255;
+   v=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;v=cl(v*E*Math.max(m[c],0));       // luz lineal: exposición y balance
+   v=v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055;
+   v=cl((v-p.bk)/(p.wh-p.bk));                                                   // punto negro y blanco
+   v=cl(v+.25*(p.sh*6.75*v*(1-v)**2+p.md*4*v*(1-v)+p.hi*6.75*v*v*(1-v)));         // sombras, medios, luces
+   v=cl(v+2*p.con*v*(1-v)*(2*v-1));                                              // curva S
+   t[i]=v*255+.5}
+  o.push(t)}
+ return o}
+function render(d,w,h,p,k){const L=luts(p),n=w*h,o=new Uint8ClampedArray(d.length),Y=new Float32Array(n),s=1+p.sat;
+ for(let i=0,j=0;i<n;i++,j+=4){let r=L[0][d[j]],g=L[1][d[j+1]],b=L[2][d[j+2]];
+  const y=.299*r+.587*g+.114*b,f=Math.max(0,s+p.vib*(1-(Math.max(r,g,b)-Math.min(r,g,b))/255));
+  o[j]=y+(r-y)*f;o[j+1]=y+(g-y)*f;o[j+2]=y+(b-y)*f;o[j+3]=255;Y[i]=y}
+ if(p.shp>0||p.cla>0){const thr=2+12*p.gr,bs=p.shp>0&&box(Y,w,h,Math.max(1,Math.round(k))),bc=p.cla>0&&box(Y,w,h,Math.round(Math.max(w,h)*.012));
+  for(let i=0,j=0;i<n;i++,j+=4){let a=0;const y=Y[i];
+   if(bs){const e=y-bs[i];a+=p.shp*1.5*e*Math.abs(e)/(Math.abs(e)+thr)}       // nitidez que ignora el grano fino
+   if(bc){a+=p.cla*.8*cl(y-bc[i],-40,40)*(1-Math.abs(y/127.5-1))}               // microcontraste en medios tonos
+   a=cl(a,-50,50);o[j]+=a;o[j+1]+=a;o[j+2]+=a}}
+ return o}
+const WS=[box,heal,luts,render].map(f=>f+'').join(';')+';const cl='+cl+';self.onmessage=e=>{const{b,w,h,p,k,sp}=e.data,d=new Uint8ClampedArray(b);sp.forEach(s=>heal(d,w,h,s));const o=render(d,w,h,p,k);self.postMessage(o.buffer,[o.buffer])}';
+let wk=null;try{wk=new Worker(URL.createObjectURL(new Blob([WS])))}catch{}
+
+/* ---------- Calibración por emulsión y desviación de ISO ---------- */
+function calib(f,iso){const[,nom,t,c,lat,sa,tt,tm,gr]=f,p={...D},d=Math.log2(iso/nom),a=Math.abs(d),bw=t=='b',sl=t=='s';
+ p.tmp=bw?0:-.5*tt;p.tnt=bw?0:-.5*tm;p.con=.12-.2*c;p.bk=sl?.01:.03;p.wh=.985;p.sat=bw?-1:-.05;
+ if(d>.2){p.ev=sl?Math.min(.7*a,1.2):Math.min(a,lat*.35)*.6;p.sh=.12*Math.min(a,3);p.con+=.03*a;if(!bw)p.sat+=.05*a}
+ else if(d<-.2){p.ev=sl?-Math.min(.7*a,1.5):-Math.min(a,lat*.45)*.45;p.hi=-(sl?.2:.1)*Math.min(a,3);p.con+=.05*a;if(!bw)p.sat+=.04*a}
+ p.gr=gr*(1+.2*Math.max(d,0));p.shp=Math.max(.1,.3*(1-.5*p.gr));p.cla=.1;return p}
+const expTxt=(f,iso)=>{const d=Math.log2(iso/f[1]),a=Math.abs(d).toFixed(1);return d>.2?`Subexpuesta o forzada: +${a} EV`:d<-.2?`Sobreexpuesta: ${a} EV`:'Exposición nominal'};
+
+/* ---------- Estado, historial ---------- */
+let S={film:null,iso:400,p:{...D},cal:{...D},sp:[]},hist=[],fut=[],cur=null,pv,bmp,baseBuf,view='split',tab='Carrete',sx=50,q=0;
+const cv=$('#cv'),oc=$('#oc'),ctx=cv.getContext('2d'),octx=oc.getContext('2d',{willReadFrequently:true}),wrap=$('#wrap'),msg=t=>$('#msg').textContent=t;
+const snap=()=>JSON.stringify({f:S.film,i:S.iso,p:S.p,sp:S.sp,c:S.cal});
+function btns(){$('#ub').disabled=!hist.length;$('#rb').disabled=!fut.length}
+function commit(){if(cur)hist.push(cur);if(hist.length>80)hist.shift();cur=snap();fut=[];btns()}
+function ld(s){const o=JSON.parse(s);S={film:o.f,iso:o.i,p:o.p,sp:o.sp,cal:o.c};cur=s;rebuild();sync();ficha();dirty();btns()}
+const undo=()=>{if(hist.length){fut.push(cur);ld(hist.pop())}},redo=()=>{if(fut.length){hist.push(cur);ld(fut.pop())}};
+function rebuild(){baseBuf=new Uint8ClampedArray(pv.data);S.sp.forEach(s=>heal(baseBuf,pv.width,pv.height,s))}
+const dirty=()=>{q||(q=requestAnimationFrame(()=>{q=0;draw()}))};
+function draw(){if(!pv)return;const vw=tab=='Retoque'?'edit':view;
+ if(vw!='orig')ctx.putImageData(new ImageData(render(baseBuf,pv.width,pv.height,vw=='cal'?S.cal:S.p,1),pv.width,pv.height),0,0);
+ oc.style.clipPath=`inset(0 ${100-(vw=='orig'?100:vw=='split'?sx:0)}% 0 0)`;$('#cut').hidden=vw!='split'}
+function fit(){if(!pv)return;const s=$('#stage'),k=Math.min(s.clientWidth/pv.width,s.clientHeight/pv.height)*.97;wrap.style.width=pv.width*k+'px';wrap.style.height=pv.height*k+'px'}
+new ResizeObserver(fit).observe($('#stage'));
+
+/* ---------- Interfaz ---------- */
+const C={Tono:[['ev','Exposición',-3,3,.05],['bk','Punto negro',0,.3,.005],['wh','Punto blanco',.7,1,.005],['con','Contraste',-1,1,.02],['sh','Sombras',-1,1,.02],['md','Medios tonos',-1,1,.02],['hi','Luces',-1,1,.02]],
+ Color:[['tmp','Temperatura',-1,1,.02],['tnt','Matiz',-1,1,.02],['r','Canal R',-1,1,.02],['g','Canal G',-1,1,.02],['b','Canal B',-1,1,.02],['sat','Saturación',-1,1,.02],['vib','Vibrancia',-1,1,.02]],
+ Detalle:[['shp','Nitidez',0,1,.02],['cla','Microcontraste',0,1,.02]]};
+const tabs=['Carrete','Tono','Color','Detalle','Retoque'];
+tabs.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.role='tab';b.onclick=()=>{tab=t;showTab();dirty()};$('#tb').append(b)});
+function showTab(){[...$('#tb').children].forEach(b=>b.setAttribute('aria-selected',b.textContent==tab));tabs.forEach(t=>$('#p'+t).hidden=t!=tab);wrap.style.cursor=tab=='Retoque'?'crosshair':''}
+for(const g in C)C[g].forEach(([k,l,a,b,s])=>{const r=document.createElement('div');r.className='row';
+ r.innerHTML=`<label for="s_${k}">${l}</label><input id="s_${k}" type="range" min="${a}" max="${b}" step="${s}"><output></output>`;
+ const i=r.children[1],o=r.children[2];
+ i.oninput=()=>{S.p[k]=+i.value;o.textContent=(+i.value).toFixed(2);dirty()};i.onchange=commit;
+ i.ondblclick=()=>{S.p[k]=S.cal[k];sync();dirty();commit()};$('#p'+g).append(r)});
+function sync(){for(const g in C)C[g].forEach(([k])=>{const i=$('#s_'+k);i.value=S.p[k];i.nextElementSibling.textContent=(+i.value).toFixed(2)})}
+function ficha(){const f=S.film,e=$('#ficha');if(!f){e.textContent='Sin carrete: ajuste manual sobre el original.';return}
+ e.innerHTML=`<b>${esc(f[0])}</b><br>${{n:'Negativo color',b:'Blanco y negro',s:'Diapositiva'}[f[2]]}<br>ISO nominal ${f[1]}, disparada a ${S.iso}<br>${expTxt(f,S.iso)}<br>Latitud aprox. ${f[4]} EV<br>Contraste ${f[3]>.15?'alto':f[3]<0?'suave':'medio'}, grano ${f[8]<.2?'fino':f[8]<.45?'medio':'marcado'}`}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x==b));if(tab=='Retoque'){tab='Tono';showTab()}dirty()});
+$('#ub').onclick=undo;$('#rb').onclick=redo;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'){e.preventDefault();e.shiftKey?redo():undo()}});
+$('#r1').onclick=()=>{if(!pv)return;S.p={...D};S.sp=[];rebuild();sync();dirty();commit()};
+$('#r2').onclick=()=>{if(!pv)return;S.p={...S.cal};sync();dirty();commit()};
+$('#br').oninput=e=>e.target.nextElementSibling.textContent=(e.target.value/10).toFixed(1)+'%';
+// divisor antes/después
+const cut=$('#cut'),setX=v=>{sx=cl(v,0,100);wrap.style.setProperty('--x',sx+'%');dirty()};
+cut.onpointerdown=e=>cut.setPointerCapture(e.pointerId);
+cut.onpointermove=e=>{if(cut.hasPointerCapture(e.pointerId)){const r=wrap.getBoundingClientRect();setX((e.clientX-r.left)/r.width*100)}};
+// retoque puntual
+let dn=0,lx=null,ly;
+function spot(e){const r=wrap.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height,rad=$('#br').value/1000;
+ if(lx!=null&&Math.hypot(x-lx,(y-ly)*pv.height/pv.width)<rad*.7)return;lx=x;ly=y;
+ const s={x,y,r:rad};S.sp.push(s);heal(baseBuf,pv.width,pv.height,s);dirty()}
+wrap.onpointerdown=e=>{if(tab!='Retoque'||e.target==cut)return;dn=1;wrap.setPointerCapture(e.pointerId);spot(e)};
+wrap.onpointermove=e=>{if(dn)spot(e)};
+wrap.onpointerup=wrap.onpointercancel=()=>{if(dn){dn=0;lx=null;commit()}};
+
+/* ---------- Carga ---------- */
+$('#open').onclick=()=>$('#file').click();$('#file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$('#stage').ondragover=e=>e.preventDefault();$('#stage').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];f&&load(f)};
+async function load(file){try{bmp=await createImageBitmap(file)}catch{msg('No se pudo leer ese archivo. Usa JPG, PNG o WEBP.');return}
+ const m=Math.min(1,1400/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*m),h=Math.round(bmp.height*m);
+ cv.width=oc.width=w;cv.height=oc.height=h;octx.imageSmoothingQuality='high';octx.drawImage(bmp,0,0,w,h);pv=octx.getImageData(0,0,w,h);
+ S={film:null,iso:400,p:{...D},cal:{...D},sp:[]};hist=[];fut=[];cur=null;rebuild();commit();
+ $('#empty').hidden=true;wrap.hidden=false;tab='Carrete';showTab();fit();sync();ficha();setX(50);draw();msg(file.name);openDlg()}
+
+/* ---------- Carrete e ISO ---------- */
+$('#films').innerHTML=DB.map(f=>`<option value="${f[0]}">`).join('');
+function film(){const n=$('#film').value.trim(),k=n.toLowerCase();let f=DB.find(x=>x[0].toLowerCase()==k)||ls.get('fx:'+k);
+ $('#cust').hidden=!!f||!n;if(!f&&n){const t=$('#ft').value;f=[n,+$('#fn').value||400,t,t=='s'?.3:.1,t=='s'?1.5:4.5,t=='s'?.2:0,0,0,.3]}return f}
+function hint(){const f=film();$('#hint').textContent=!f?'Escribe el nombre y elige de la lista.':`ISO nominal ${f[1]}. ${expTxt(f,+$('#shot').value||f[1])}.`}
+function openDlg(){$('#dlg').showModal();hint()}
+['film','ft','fn','shot'].forEach(i=>$('#'+i).oninput=hint);$('#chg').onclick=openDlg;
+$('#ap').onclick=()=>{const f=film();if(!f){hint();return}S.film=f;S.iso=+$('#shot').value||f[1];S.cal=calib(f,S.iso);S.p={...S.cal};$('#dlg').close();sync();ficha();view='split';document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v=='split'));dirty();commit();tab='Tono';showTab()};
+$('#sk').onclick=()=>{$('#dlg').close();tab='Tono';showTab()};
+$('#lk').onclick=async()=>{const n=$('#film').value.trim(),h=$('#hint');h.textContent='Buscando ficha…';
+ try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&format=json&origin=*&titles='+encodeURIComponent(n),{signal:AbortSignal.timeout(6000)});
+  const j=await r.json(),pg=Object.values(j.query.pages)[0],t=pg.extract||'';if(pg.missing!==undefined||!t)throw Error('sin ficha');
+  const iso=+(t.match(/(?:ISO|ASA)\s*(\d{2,4})/i)||[])[1]||+(n.match(/\d{2,4}/)||[])[0]||0,ty=/black[- ]and[- ]white|monochrome/i.test(t)?'b':/slide|reversal|transparenc/i.test(t)?'s':'n';
+  $('#ft').value=ty;if(iso){$('#fn').value=iso;ls.set('fx:'+n.toLowerCase(),[n,iso,ty,ty=='s'?.3:.1,ty=='s'?1.5:4.5,ty=='s'?.2:0,0,0,.3])}
+  h.textContent=iso?'Ficha encontrada y guardada en caché local (perfil genérico del tipo).':'Ficha encontrada, sin ISO claro: indícalo a mano.'}
+ catch(e){h.textContent='No se pudo consultar online ('+e.message+'). Elige tipo e ISO nominal a mano.'}hint()};
+
+/* ---------- Exportación a resolución original ---------- */
+$('#xp').onclick=()=>{if(pv){$('#xi').hidden=$('#dl').hidden=true;$('#xd').showModal()}};$('#xc').onclick=()=>$('#xd').close();
+$('#go').onclick=async()=>{const f=$('#fmt').value,xm=$('#xm');xm.textContent='Procesando a resolución completa…';
+ try{const W=bmp.width,H=bmp.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),k=W/pv.width,get=()=>{x.drawImage(bmp,0,0);return x.getImageData(0,0,W,H).data};let out=null;
+  if(wk){try{out=await new Promise((ok,no)=>{wk.onmessage=e=>ok(new Uint8ClampedArray(e.data));wk.onerror=no;const d=get();wk.postMessage({b:d.buffer,w:W,h:H,p:S.p,k,sp:S.sp},[d.buffer])})}catch{wk=null}}
+  if(!out){const d=get();S.sp.forEach(s=>heal(d,W,H,s));out=render(d,W,H,S.p,k)}
+  x.putImageData(new ImageData(out,W,H),0,0);
+  const bl=await new Promise(r=>c.toBlob(r,f=='png'?'image/png':'image/jpeg',$('#q').value/100)),u=URL.createObjectURL(bl),a=$('#dl');
+  a.href=u;a.download='foto-ajustada.'+(f=='png'?'png':'jpg');a.hidden=false;$('#xi').src=u;$('#xi').hidden=false;
+  xm.textContent=`Listo: ${W}×${H}px. Si la descarga no arranca, mantén pulsada la imagen y guárdala.`;a.click()}
+ catch(e){xm.textContent='No se pudo exportar (¿memoria insuficiente para esta resolución?).'}};
+showTab();
+</script></body></html>
